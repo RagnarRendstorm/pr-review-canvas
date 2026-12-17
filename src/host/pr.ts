@@ -10,6 +10,21 @@ export class PrNotFoundError extends Error {
   }
 }
 
+/**
+ * One open review as a scan of published canvases needs it: the texts a canvas is attached to,
+ * the head a canvas names, and where to open it. A scan reads no diff.
+ */
+export interface OpenPr {
+  number: number
+  title: string
+  /** The review's description, where a canvas may be attached. */
+  body: string
+  author: string
+  headSha: string
+  updatedAt: string
+  webUrl: string
+}
+
 export interface PrMeta {
   number: number
   title: string

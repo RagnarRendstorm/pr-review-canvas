@@ -7,12 +7,14 @@ import type {
   ContextResponse,
   FileResponse,
   HealthResponse,
+  OpenCanvasesResponse,
   PatchesResponse,
   SharedCanvasFetchResponse,
 } from '../../contract/api.js'
 import { isLocalKey, parseReviewKey, type ReviewKey } from '../../contract/review-key.js'
 import { AppearanceInputSchema, type AppearanceResponse } from '../../contract/settings.js'
 import { publicHost } from '../../host/host.js'
+import { createOpenCanvasScanner } from '../../host/open-canvases.js'
 import { lookupCanvas } from '../../review/carry-over.js'
 import { createPrLoader, resolveBundle, resolveLocalBundle, runDiscovery } from '../bundle.js'
 import { BodyTooLargeError, readCappedBody } from '../capped-body.js'
@@ -124,6 +126,16 @@ export function apiRoutes(ctx: AppContext): Hono {
   api.route('/', chatRoutes(ctx, loader))
   api.route('/', generateRoutes(ctx))
   api.route('/', selfReviewRoutes(ctx, loader))
+
+  // The home page's scan of the open reviews for published canvases. Its answer stands for a
+  // minute, so the page does not cost one request per open review on every view.
+  const openCanvases = createOpenCanvasScanner(ctx)
+  api.get('/open-canvases', async c => {
+    const body: OpenCanvasesResponse = await openCanvases.scan({
+      refresh: c.req.query('refresh') === '1',
+    })
+    return c.json(body)
+  })
 
   // How the page is painted. It lives in the same settings file the chat settings do, but on its
   // own route, because a repository with chat off still has a page to paint.

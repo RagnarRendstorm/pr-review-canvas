@@ -2,8 +2,62 @@
 import { createFakeGh, ghError, ghJson, TEST_REPO } from '../testing/fakes.js'
 import { GH_PULL, HEAD_SHA } from '../testing/synthetic.js'
 import { HostCliError } from '../host/client.js'
-import { fetchPrMeta, mapPull } from './pr.js'
+import { fetchPrMeta, listOpenPulls, mapPull } from './pr.js'
 import { PrNotFoundError } from '../host/pr.js'
+
+describe('listOpenPulls', () => {
+  it('lists the open pull requests most recently updated first', async () => {
+    const gh = createFakeGh({
+      routes: {
+        'repos/acme/widgets/pulls': ghJson([
+          {
+            number: 42,
+            title: 'feat: add b',
+            body: 'Adds b()',
+            user: { login: 'octocat' },
+            head: { sha: HEAD_SHA },
+            updated_at: '2026-09-09T09:00:00Z',
+            html_url: 'https://github.com/acme/widgets/pull/42',
+          },
+        ]),
+      },
+    })
+    expect(await listOpenPulls(gh, TEST_REPO, 50)).toEqual([
+      {
+        number: 42,
+        title: 'feat: add b',
+        body: 'Adds b()',
+        author: 'octocat',
+        headSha: HEAD_SHA,
+        updatedAt: '2026-09-09T09:00:00Z',
+        webUrl: 'https://github.com/acme/widgets/pull/42',
+      },
+    ])
+    expect(gh.calls[0]).toMatchObject({
+      path: 'repos/acme/widgets/pulls',
+      params: { state: 'open', per_page: '50', sort: 'updated', direction: 'desc' },
+    })
+  })
+
+  it('maps a deleted author to ghost and a null body to empty', async () => {
+    const gh = createFakeGh({
+      routes: {
+        'repos/acme/widgets/pulls': ghJson([
+          {
+            number: 7,
+            title: 'chore: tidy',
+            body: null,
+            user: null,
+            head: { sha: HEAD_SHA },
+            updated_at: '2026-09-09T09:00:00Z',
+            html_url: 'https://github.com/acme/widgets/pull/7',
+          },
+        ]),
+      },
+    })
+    expect(await listOpenPulls(gh, TEST_REPO, 50)).toMatchObject([{ author: 'ghost', body: '' }])
+  })
+})
 
 describe('mapPull', () => {
   it('maps the GitHub pull object', () => {

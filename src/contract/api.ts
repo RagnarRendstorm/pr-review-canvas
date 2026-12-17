@@ -281,6 +281,33 @@ export interface HomeData {
   recentPrs: Array<{ number: number; title: string; updatedAt: string; hasCanvas?: boolean }>
 }
 
+/** One canvas published on an open review, as the home page lists it. */
+export interface OpenCanvasInfo {
+  number: number
+  title: string
+  headSha: string
+  webUrl: string
+  /** The review's author. */
+  author: string
+  /** The zip's own name, which names the review, the head and the time it was published. */
+  canvasName: string
+  /** Who posted the canvas, and when the text carrying it was last edited. */
+  postedBy: string
+  postedAt: string
+}
+
+/** The home page's scan of the open reviews: which of them carry a published canvas. */
+export interface OpenCanvasesResponse {
+  /** How many open reviews the scan read, the most recently updated first. */
+  scanned: number
+  /** Whether the host has more open reviews than the scan read. */
+  truncated: boolean
+  checkedAt: string
+  canvases: OpenCanvasInfo[]
+  /** Why a canvas was skipped, such as a poster with no role on the repository. */
+  warnings: string[]
+}
+
 /** The JSON the review page carries in its bootstrap script; the app reads it before any request. */
 export interface ReviewBootstrap {
   prNumber: ReviewKey

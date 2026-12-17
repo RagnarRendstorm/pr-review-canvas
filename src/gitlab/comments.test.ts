@@ -1,7 +1,12 @@
 // @vitest-environment node
 import { createFakeGh, ghJson, TEST_REPO } from '../testing/fakes.js'
 import { HEAD_SHA } from '../testing/synthetic.js'
-import { fetchGitlabComments, findDiscussionId, mapGitLabReviewComment } from './comments.js'
+import {
+  fetchGitlabComments,
+  findDiscussionId,
+  listGitlabIssueComments,
+  mapGitLabReviewComment,
+} from './comments.js'
 
 const WEB = 'https://gitlab.com'
 const now = () => new Date('2026-09-10T12:00:00.000Z')
@@ -22,6 +27,38 @@ const DIFF_NOTE = {
     head_sha: HEAD_SHA,
   },
 }
+
+describe('listGitlabIssueComments', () => {
+  it('reads the notes that are not on a diff line', async () => {
+    const issueNote = {
+      id: 7,
+      body: 'canvas follows',
+      author: { username: 'planner' },
+      created_at: '2026-09-09T10:00:00Z',
+      updated_at: '2026-09-09T10:00:00Z',
+      system: false,
+    }
+    const gh = createFakeGh({
+      routes: {
+        'projects/acme%2Fwidgets/merge_requests/42/discussions': ghJson([
+          { id: 'a', notes: [issueNote] },
+          { id: 'b', notes: [DIFF_NOTE] },
+          { id: 'c', notes: [{ ...issueNote, id: 8, system: true }] },
+        ]),
+      },
+    })
+    expect(await listGitlabIssueComments(gh, TEST_REPO, 42, HEAD_SHA, WEB)).toEqual([
+      {
+        id: 7,
+        author: 'planner',
+        body: 'canvas follows',
+        createdAt: '2026-09-09T10:00:00Z',
+        updatedAt: '2026-09-09T10:00:00Z',
+        url: 'https://gitlab.com/acme/widgets/-/merge_requests/42#note_7',
+      },
+    ])
+  })
+})
 
 describe('mapGitLabReviewComment', () => {
   it('maps a new-side diff note', () => {

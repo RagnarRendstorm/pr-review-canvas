@@ -152,6 +152,29 @@ export async function fetchGitlabComments(
   }
 }
 
+/**
+ * The merge request notes that are not on a diff line, where a published canvas comment lives. A
+ * scan of many reviews reads this instead of every discussion's reply chain.
+ */
+export async function listGitlabIssueComments(
+  client: HostClient,
+  repo: Repo,
+  number: number,
+  headSha: string,
+  webBase: string
+): Promise<IssueComment[]> {
+  const ctx: NoteContext = { webBase, repo, iid: number, headSha }
+  const comments: IssueComment[] = []
+  for (const discussion of await fetchDiscussions(client, repo, number)) {
+    for (const note of discussion.notes) {
+      if (note.system !== true && !isDiffNote(note)) {
+        comments.push(mapGitLabIssueComment(note, ctx))
+      }
+    }
+  }
+  return comments
+}
+
 /** Finds the discussion that contains a note, so a reply can be posted to that thread. */
 export async function findDiscussionId(
   client: HostClient,

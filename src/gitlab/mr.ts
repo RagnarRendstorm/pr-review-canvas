@@ -1,6 +1,6 @@
 import { z } from 'zod'
 import type { Repo } from '../contract/review-artifact.js'
-import { type PrMeta, PrNotFoundError } from '../host/pr.js'
+import { type OpenPr, type PrMeta, PrNotFoundError } from '../host/pr.js'
 import { type HostClient, HostCliError } from '../host/client.js'
 import { gitlabProjectApi } from './project.js'
 
@@ -102,6 +102,38 @@ export async function fetchMrMeta(client: HostClient, repo: Repo, number: number
       .catch(() => null),
   ])
   return mapMergeRequest(raw, stats ?? { additions: 0, deletions: 0 })
+}
+
+/** The subset of a merge request a canvas scan reads from the list endpoint. */
+const GlOpenMergeRequestSchema = z.object({
+  iid: z.number().int(),
+  title: z.string(),
+  description: z.string().nullable(),
+  sha: z.string(),
+  author: z.object({ username: z.string() }).nullable(),
+  updated_at: z.string(),
+  web_url: z.string(),
+})
+
+/** The open merge requests, most recently updated first, at most `limit`. */
+export async function listOpenMrs(client: HostClient, repo: Repo, limit: number): Promise<OpenPr[]> {
+  const mrs = z.array(GlOpenMergeRequestSchema).parse(
+    await client.api(`${gitlabProjectApi(repo)}/merge_requests`, {
+      state: 'opened',
+      per_page: String(limit),
+      order_by: 'updated_at',
+      sort: 'desc',
+    })
+  )
+  return mrs.map(mr => ({
+    number: mr.iid,
+    title: mr.title,
+    body: mr.description ?? '',
+    author: mr.author?.username ?? 'ghost',
+    headSha: mr.sha,
+    updatedAt: mr.updated_at,
+    webUrl: mr.web_url,
+  }))
 }
 
 /** The refs an inline comment is positioned against, read live so they name the current head. */

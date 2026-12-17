@@ -97,16 +97,18 @@ export function collectCandidates(
  */
 export async function keepTrustedCandidates(
   ctx: AppContext,
-  pr: Pr,
-  candidates: AttachmentCandidate[]
+  /** The review's author, trusted for its canvas without a role check. */
+  reviewAuthor: string,
+  candidates: AttachmentCandidate[],
+  /** Shared by a scan of many reviews, so one commenter's role is asked for once. */
+  roles: Map<string, boolean | Error> = new Map()
 ): Promise<{ trusted: AttachmentCandidate[]; warnings: string[] }> {
   const { host, repo } = ctx.config
-  const roles = new Map<string, boolean | Error>()
   const trusted: AttachmentCandidate[] = []
   const warnings: string[] = []
   for (const candidate of candidates) {
     const { author } = candidate
-    if (isReviewAuthor(author.login, pr.author)) {
+    if (isReviewAuthor(author.login, reviewAuthor)) {
       trusted.push(candidate)
       continue
     }
@@ -269,7 +271,7 @@ export async function discoverSharedCanvas(
     comments,
   }
   const found = collectCandidates(sources, ctx.config.repo, ctx.config.host.attachments)
-  const { trusted, warnings } = await keepTrustedCandidates(ctx, pr, found)
+  const { trusted, warnings } = await keepTrustedCandidates(ctx, pr.author, found)
   const ranked = rankCandidates(trusted, { headSha: pr.headSha, prNumber: pr.number })
   const best = ranked[0]
   if (best === undefined) {

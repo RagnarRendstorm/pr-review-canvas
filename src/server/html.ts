@@ -55,6 +55,7 @@ export interface PageOptions {
 const PAGE_APPEARANCE_SCRIPT = '/static/js/page-appearance.js'
 /** The module behind the project list's remove commands. */
 const PROJECTS_PAGE_SCRIPT = '/static/js/projects-page.js'
+const OPEN_CANVASES_SCRIPT = '/static/js/open-canvases.js'
 
 export function pageShell(opts: PageOptions): Html {
   const preload = Object.entries(IMPORT_MAP.imports)
@@ -138,7 +139,7 @@ export function homePage(
     nonce,
     appearance,
     app: false,
-    scripts: [PAGE_APPEARANCE_SCRIPT],
+    scripts: [PAGE_APPEARANCE_SCRIPT, OPEN_CANVASES_SCRIPT],
     body: html`<div class="page">
 <header class="hdr">
 ${raw(headerBarHtml({ project: data.project, ...appearance }, `<a class="cmd" id="health" href="${esc(data.base)}api/health" title="Check git, the host login, and the chat agent for this project">health</a>`))}
@@ -153,6 +154,8 @@ ${raw(headerBarHtml({ project: data.project, ...appearance }, `<a class="cmd" id
 <button class="cmd fill" type="submit">open</button>
 ${data.canGenerate ? html`<button class="cmd" type="submit" name="generate" value="1" title="Open the ${noun} and generate its canvas with the chat agent">generate canvas</button>` : ''}
 </form></section>
+<section class="panel"><div class="panel-h"><h2>Canvases on open ${noun}s</h2></div>
+<div class="body" data-open-canvases><p class="muted">Checking open ${noun}s for a published canvas…</p></div></section>
 <section class="panel"><div class="panel-h"><h2>Before the ${noun}</h2></div>
 <div class="body">${
       data.localReviews.length === 0

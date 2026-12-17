@@ -922,6 +922,11 @@ notification shows inside the dialog. Screen readers hear it as a polite status.
 
 ### Finding shared canvases
 
+The project's home page lists the published canvases of open pull requests under **Canvases on open
+pull requests**, the most recently updated pull request first. The scan reads the 50 most recently
+updated open pull requests, one request each, and a page holds its answer for a minute. A row opens
+that pull request's review, whose own discovery imports the canvas.
+
 Recent entries with no published canvas say **no canvas yet**.
 
 Discovery reads compressed canvas comments and checks the PR description and comments for legacy

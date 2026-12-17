@@ -5,7 +5,7 @@ import { HostCliError } from '../host/client.js'
 import { gitlabHost } from '../host/host.js'
 import { createFakeGh, createFakeGit, ghError, ghJson, TEST_REPO } from '../testing/fakes.js'
 import { BASE_SHA, HEAD_SHA } from '../testing/synthetic.js'
-import { fetchMrDiffRefs, fetchMrMeta, mapMergeRequest, MR_STATS_QUERY } from './mr.js'
+import { fetchMrDiffRefs, fetchMrMeta, listOpenMrs, mapMergeRequest, MR_STATS_QUERY } from './mr.js'
 
 const GL = gitlabHost('gitlab.com')
 const GL_MR = {
@@ -27,6 +27,41 @@ const GL_MR = {
 const STATS = {
   project: { mergeRequest: { diffStatsSummary: { additions: 7, deletions: 5 } } },
 }
+
+describe('listOpenMrs', () => {
+  it('lists the open merge requests most recently updated first', async () => {
+    const gh = createFakeGh({
+      routes: {
+        'projects/acme%2Fwidgets/merge_requests': ghJson([
+          {
+            iid: 42,
+            title: 'feat: add b',
+            description: null,
+            sha: HEAD_SHA,
+            author: { username: 'dev' },
+            updated_at: '2026-09-09T09:00:00Z',
+            web_url: 'https://gitlab.com/acme/widgets/-/merge_requests/42',
+          },
+        ]),
+      },
+    })
+    expect(await listOpenMrs(gh, TEST_REPO, 50)).toEqual([
+      {
+        number: 42,
+        title: 'feat: add b',
+        body: '',
+        author: 'dev',
+        headSha: HEAD_SHA,
+        updatedAt: '2026-09-09T09:00:00Z',
+        webUrl: 'https://gitlab.com/acme/widgets/-/merge_requests/42',
+      },
+    ])
+    expect(gh.calls[0]).toMatchObject({
+      path: 'projects/acme%2Fwidgets/merge_requests',
+      params: { state: 'opened', per_page: '50', order_by: 'updated_at', sort: 'desc' },
+    })
+  })
+})
 
 describe('mapMergeRequest', () => {
   it('maps an open MR onto the PrMeta the rest of the tool reads', () => {

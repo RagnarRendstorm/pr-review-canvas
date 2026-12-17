@@ -65,6 +65,16 @@ export function mapReviewComment(raw: unknown, resolvedIds: ReadonlySet<number>)
   return out
 }
 
+/** The pull request's issue comments: where a published canvas comment lives. */
+export async function listGithubIssueComments(
+  client: HostClient,
+  repo: Repo,
+  number: number
+): Promise<IssueComment[]> {
+  const raw = await fetchAllPages(client, `repos/${repo.owner}/${repo.name}/issues/${number}/comments`)
+  return raw.map(mapIssueComment)
+}
+
 export function mapIssueComment(raw: unknown): IssueComment {
   const c = GhIssueCommentSchema.parse(raw)
   return {

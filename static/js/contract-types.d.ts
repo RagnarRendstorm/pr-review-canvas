@@ -8,6 +8,8 @@ export type {
   ErrorEnvelope,
   FileResponse,
   ImportResult,
+  OpenCanvasInfo,
+  OpenCanvasesResponse,
   PatchesResponse,
   PostCommentResponse,
   PostReviewResponse,

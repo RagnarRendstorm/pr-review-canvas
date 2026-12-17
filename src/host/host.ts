@@ -16,12 +16,13 @@ import { postComment } from '../github/post-comment.js'
 import type { PendingComment } from '../contract/pending.js'
 import type { ReviewEvent } from '../contract/reviews.js'
 import { pendingOnGithub, submitLocalReview } from '../github/pending-review.js'
-import { fetchPrMeta, findOpenPull } from '../github/pr.js'
-import type { PrMeta } from './pr.js'
+import { fetchPrMeta, findOpenPull, listOpenPulls } from '../github/pr.js'
+import { listGithubIssueComments } from '../github/comments.js'
+import type { OpenPr, PrMeta } from './pr.js'
 import { gitlabAttachments } from '../gitlab/attachments.js'
 import { probeGitlabCapabilities } from '../gitlab/capabilities.js'
-import { fetchGitlabComments } from '../gitlab/comments.js'
-import { fetchMrMeta, findOpenMr } from '../gitlab/mr.js'
+import { fetchGitlabComments, listGitlabIssueComments } from '../gitlab/comments.js'
+import { fetchMrMeta, findOpenMr, listOpenMrs } from '../gitlab/mr.js'
 import { postGitlabComment } from '../gitlab/post-comment.js'
 import { postGitlabReview } from '../gitlab/post-review.js'
 import type { Derived } from '../store/derived-store.js'
@@ -72,6 +73,13 @@ export interface Host {
   fetchPrMeta(client: HostClient, repo: Repo, number: number): Promise<PrMeta>
   /** The number of the open review whose head is `branch`, or null when there is none. */
   findOpenPr(client: HostClient, repo: Repo, branch: string): Promise<number | null>
+  /** The open reviews, most recently updated first, at most `limit`, with the text a canvas sits in. */
+  listOpenPrs(client: HostClient, repo: Repo, limit: number): Promise<OpenPr[]>
+  /**
+   * The review's issue-level comments: where a published canvas note or attachment link lives.
+   * Review comments are not read, which keeps a scan of many reviews to one request each.
+   */
+  listIssueComments(client: HostClient, repo: Repo, number: number, headSha: string): Promise<IssueComment[]>
   fetchComments(
     client: HostClient,
     repo: Repo,
@@ -131,6 +139,8 @@ export const GITHUB_HOST: Host = {
   compareUrl: (repo, base, head) => `https://github.com/${repo.owner}/${repo.name}/compare/${base}...${head}`,
   fetchPrMeta,
   findOpenPr: findOpenPull,
+  listOpenPrs: listOpenPulls,
+  listIssueComments: (client, repo, number) => listGithubIssueComments(client, repo, number),
   fetchComments,
   postComment,
   postReview: submitLocalReview,
@@ -159,6 +169,9 @@ export function gitlabHost(hostname: string): Host {
     compareUrl: (repo, base, head) => `${webBase}/${repo.owner}/${repo.name}/-/compare/${base}...${head}`,
     fetchPrMeta: fetchMrMeta,
     findOpenPr: findOpenMr,
+    listOpenPrs: listOpenMrs,
+    listIssueComments: (client, repo, number, headSha) =>
+      listGitlabIssueComments(client, repo, number, headSha, webBase),
     fetchComments: (client, repo, number, headSha, now) =>
       fetchGitlabComments(client, repo, number, headSha, now, webBase),
     postComment: (client, repo, number, headSha, input, diff) =>

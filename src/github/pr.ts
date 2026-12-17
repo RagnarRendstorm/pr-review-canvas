@@ -1,5 +1,5 @@
 import { z } from 'zod'
-import { PrNotFoundError, type PrMeta } from '../host/pr.js'
+import { PrNotFoundError, type OpenPr, type PrMeta } from '../host/pr.js'
 import type { Repo } from '../contract/review-artifact.js'
 import { type HostClient, HostCliError } from '../host/client.js'
 
@@ -21,6 +21,38 @@ const GhPullSchema = z.object({
   base: z.object({ ref: z.string() }),
   head: z.object({ ref: z.string(), sha: z.string() }),
 })
+
+/** The subset of a pull request a canvas scan reads from the list endpoint. */
+const GhOpenPullSchema = z.object({
+  number: z.number().int(),
+  title: z.string(),
+  body: z.string().nullable(),
+  user: z.object({ login: z.string() }).nullable(),
+  head: z.object({ sha: z.string() }),
+  updated_at: z.string(),
+  html_url: z.string(),
+})
+
+/** The open pull requests, most recently updated first, at most `limit`. */
+export async function listOpenPulls(client: HostClient, repo: Repo, limit: number): Promise<OpenPr[]> {
+  const pulls = z.array(GhOpenPullSchema).parse(
+    await client.api(`repos/${repo.owner}/${repo.name}/pulls`, {
+      state: 'open',
+      per_page: String(limit),
+      sort: 'updated',
+      direction: 'desc',
+    })
+  )
+  return pulls.map(pull => ({
+    number: pull.number,
+    title: pull.title,
+    body: pull.body ?? '',
+    author: pull.user?.login ?? 'ghost',
+    headSha: pull.head.sha,
+    updatedAt: pull.updated_at,
+    webUrl: pull.html_url,
+  }))
+}
 
 export function mapPull(raw: unknown): PrMeta {
   const p = GhPullSchema.parse(raw)

@@ -397,6 +397,7 @@ export function ghFor42(extra: FakeGhOptions = {}): FakeGh {
     ...extra,
     routes: {
       user: ghJson(GH_USER),
+      'repos/acme/widgets/pulls': ghJson([]),
       'repos/acme/widgets/pulls/42': ghJson(GH_PULL),
       'repos/acme/widgets/pulls/42/comments': ghJson(GH_REVIEW_COMMENTS),
       'repos/acme/widgets/pulls/42/reviews': { kind: 'json' as const, body: [] },

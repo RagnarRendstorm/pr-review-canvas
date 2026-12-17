@@ -1,11 +1,40 @@
 // @vitest-environment node
 import { createFakeGh, ghHandler, ghJson, TEST_REPO } from '../testing/fakes.js'
 import { GH_ISSUE_COMMENTS, GH_REVIEW_COMMENTS, GH_THREADS_PAGE, HEAD_SHA } from '../testing/synthetic.js'
-import { fetchComments, mapIssueComment, mapReviewComment } from './comments.js'
+import { fetchComments, listGithubIssueComments, mapIssueComment, mapReviewComment } from './comments.js'
 import { COMMENTS_PAGE_SIZE, HostCliError } from '../host/client.js'
 import { fetchResolvedCommentIds, THREADS_QUERY } from './threads.js'
 
 const now = () => new Date('2026-09-10T12:00:00.000Z')
+
+describe('listGithubIssueComments', () => {
+  it('reads every page of issue comments', async () => {
+    const comment = {
+      id: 9,
+      user: { login: 'octo', avatar_url: 'https://github.com/o.png' },
+      body: 'canvas follows',
+      created_at: '2026-09-09T10:00:00Z',
+      updated_at: '2026-09-09T11:00:00Z',
+      html_url: 'https://github.com/acme/widgets/pull/42#issuecomment-9',
+      author_association: 'MEMBER',
+    }
+    const gh = createFakeGh({
+      routes: { 'repos/acme/widgets/issues/42/comments': ghJson([comment]) },
+    })
+    expect(await listGithubIssueComments(gh, TEST_REPO, 42)).toEqual([
+      {
+        id: 9,
+        author: 'octo',
+        avatarUrl: 'https://github.com/o.png',
+        body: 'canvas follows',
+        createdAt: '2026-09-09T10:00:00Z',
+        updatedAt: '2026-09-09T11:00:00Z',
+        url: 'https://github.com/acme/widgets/pull/42#issuecomment-9',
+        authorAssociation: 'MEMBER',
+      },
+    ])
+  })
+})
 
 describe('mapReviewComment', () => {
   it.each([null, 3])('preserves the original start of a moved comment: %s', originalStart => {

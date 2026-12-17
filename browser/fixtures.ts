@@ -16,9 +16,12 @@ import {
   type TestContext,
   type TestContextOptions,
 } from '../src/testing/fakes.js'
+import { readCanvasComment } from '../src/canvas/comment.js'
 import { fakePendingReview } from '../src/testing/github-pending.js'
+import { canvasComment } from './viewer/fixtures.js'
 import {
   GH_ISSUE_COMMENTS,
+  GH_PULL,
   GH_REVIEW_COMMENTS,
   ghFor42,
   gitFor42,
@@ -84,6 +87,8 @@ export const test = base.extend<
     /** Personal settings the server saves before the page opens, as the settings dialog would. */
     settings: SettingsInput
     reviewUrl: string
+    /** The home page of a project whose one open pull request carries a published canvas note. */
+    listedCanvas: { url: string; name: string }
     /** PR #42 with a review of one comment that the reader began on GitHub's page. */
     githubReview: { url: string; pending: ReturnType<typeof fakePendingReview> }
     /** PR #42 with a Markdown guide changed too, for its rendered view. */
@@ -217,6 +222,29 @@ export const test = base.extend<
     const server = await startServer(page, workerServer, {}, settings)
     try {
       await use(server.url)
+    } finally {
+      await server.stop()
+    }
+  },
+  listedCanvas: async ({ page, settings, workerServer }, use) => {
+    const note = canvasComment()
+    const name = readCanvasComment(note.body)?.name ?? ''
+    if (name === '') throw new Error('the fixture canvas comment carries no zip name')
+    const server = await startServer(
+      page,
+      workerServer,
+      {
+        gh: ghFor42({
+          routes: {
+            'repos/acme/widgets/pulls': ghJson([GH_PULL]),
+            'repos/acme/widgets/issues/42/comments': ghJson([...GH_ISSUE_COMMENTS, note]),
+          },
+        }),
+      },
+      settings
+    )
+    try {
+      await use({ url: server.url.replace(/review\/42$/, ''), name })
     } finally {
       await server.stop()
     }
