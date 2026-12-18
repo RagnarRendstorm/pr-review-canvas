@@ -15,6 +15,7 @@ describe('listOpenPulls', () => {
             title: 'feat: add b',
             body: 'Adds b()',
             user: { login: 'octocat' },
+            assignees: [{ login: 'octocat' }],
             head: { sha: HEAD_SHA },
             updated_at: '2026-09-09T09:00:00Z',
             html_url: 'https://github.com/acme/widgets/pull/42',
@@ -28,6 +29,7 @@ describe('listOpenPulls', () => {
         title: 'feat: add b',
         body: 'Adds b()',
         author: 'octocat',
+        assignees: ['octocat'],
         headSha: HEAD_SHA,
         updatedAt: '2026-09-09T09:00:00Z',
         webUrl: 'https://github.com/acme/widgets/pull/42',
@@ -55,7 +57,9 @@ describe('listOpenPulls', () => {
         ]),
       },
     })
-    expect(await listOpenPulls(gh, TEST_REPO, 50)).toMatchObject([{ author: 'ghost', body: '' }])
+    expect(await listOpenPulls(gh, TEST_REPO, 50)).toMatchObject([
+      { author: 'ghost', body: '', assignees: [] },
+    ])
   })
 })
 

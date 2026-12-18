@@ -928,7 +928,8 @@ updated open pull requests, one request each, eight at a time. The server keeps 
 minute and stores it for a day. A page paints the stored answer at once and shows how many pull
 requests the scan has read. A row opens that pull request's review, whose own discovery imports the
 canvas. After the list paints, the server reads the review of the first eight rows, so opening one
-of them is faster.
+of them is faster. A row names the pull request's assignees, and says **stale** when the canvas
+names an older commit than the review's head.
 
 Recent entries with no published canvas say **no canvas yet**.
 

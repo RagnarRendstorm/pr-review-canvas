@@ -8,7 +8,8 @@ test('lists the canvas a teammate published on an open pull request', async ({ l
   const panel = page.locator('[data-open-canvases]')
   await expect(panel).toContainText('#42 feat: add b')
   await expect(panel).toContainText(listedCanvas.name)
-  await expect(panel).toContainText('posted by @octocat')
+  await expect(panel).toContainText('@reviewer')
+  await expect(panel).not.toContainText('posted by')
   await expect(panel.locator('a')).toHaveAttribute('href', /review\/42$/)
 })
 

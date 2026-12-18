@@ -56,6 +56,7 @@ function openPull(number: number) {
     title: `Widget ${String(number)}`,
     body: '',
     user: { login: 'acme-dev' },
+    assignees: [{ login: 'reviewer' }],
     head: { sha: HEAD_SHA },
     updated_at: '2026-09-10T11:00:00Z',
     html_url: `https://github.com/acme/widgets/pull/${String(number)}`,
@@ -95,13 +96,31 @@ describe('createOpenCanvasScanner', () => {
           headSha: HEAD_SHA,
           webUrl: 'https://github.com/acme/widgets/pull/42',
           author: 'acme-dev',
+          assignees: ['reviewer'],
           canvasName: NAME,
-          postedBy: 'octo',
+          state: 'current',
           postedAt: '2026-09-10T10:00:00Z',
         },
       ],
       warnings: [],
     })
+  })
+
+  it('marks a canvas that names an older commit as stale', async () => {
+    const older = buildCanvasZipName({
+      repo: TEST_REPO,
+      headSha: 'b'.repeat(40),
+      generatedAt: '2026-09-10T12:00:00Z',
+      prNumber: 42,
+    })
+    const gh = createFakeGh({
+      routes: {
+        [PULLS_PATH]: ghJson([openPull(42)]),
+        [commentsPath(42)]: ghJson([rawComment({ login: 'octo', association: 'MEMBER', name: older })]),
+      },
+    })
+    const body = await createOpenCanvasScanner((await makeTestContext({ gh })).ctx).scan()
+    expect(body.canvases).toMatchObject([{ number: 42, canvasName: older, state: 'stale' }])
   })
 
   it('reads the review a listed row opens, ahead of the click', async () => {

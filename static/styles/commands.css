@@ -139,6 +139,10 @@
   color: var(--purple);
   border-color: currentcolor;
 }
+.pill.stale {
+  color: var(--warn);
+  border-color: currentcolor;
+}
 /* The two local reviews: work with no pull request, so neither open nor closed. */
 .pill.branch,
 .pill.uncommitted {

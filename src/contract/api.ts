@@ -289,10 +289,13 @@ export interface OpenCanvasInfo {
   webUrl: string
   /** The review's author. */
   author: string
+  /** Who the review is assigned to, as the host names them. */
+  assignees: string[]
   /** The zip's own name, which names the review, the head and the time it was published. */
   canvasName: string
-  /** Who posted the canvas, and when the text carrying it was last edited. */
-  postedBy: string
+  /** `stale` when the canvas names an older commit than the review's head. */
+  state: 'current' | 'stale'
+  /** When the text carrying the canvas was last edited. */
   postedAt: string
 }
 

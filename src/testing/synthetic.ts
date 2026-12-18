@@ -128,6 +128,7 @@ export const GH_PULL = {
   deletions: 5,
   changed_files: 7,
   user: { login: 'octocat' },
+  assignees: [{ login: 'reviewer' }],
   base: { ref: 'main' },
   head: { ref: 'feat/b', sha: HEAD_SHA },
 }

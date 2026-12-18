@@ -20,6 +20,8 @@ export interface OpenPr {
   /** The review's description, where a canvas may be attached. */
   body: string
   author: string
+  /** Who the review is assigned to, in the host's order. */
+  assignees: string[]
   headSha: string
   updatedAt: string
   webUrl: string

@@ -180,10 +180,18 @@ export function renderOpenCanvases(root, data, base) {
     number.className = 'mono num'
     number.textContent = `#${String(canvas.number)}`
     link.append(number, ` ${canvas.title}`)
+    item.append(link)
+    if (canvas.state === 'stale') {
+      const state = doc.createElement('span')
+      state.className = 'pill stale'
+      state.textContent = 'stale'
+      item.append(' ', state)
+    }
     const meta = doc.createElement('span')
     meta.className = 'muted'
-    meta.textContent = ` ${canvas.canvasName} · posted by @${canvas.postedBy}`
-    item.append(link, meta)
+    const assigned = canvas.assignees.map(login => `@${login}`).join(', ')
+    meta.textContent = ` ${[assigned, canvas.canvasName].filter(part => part !== '').join(' · ')}`
+    item.append(meta)
     list.append(item)
   }
   const note = doc.createElement('p')

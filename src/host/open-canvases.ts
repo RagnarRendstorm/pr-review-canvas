@@ -38,8 +38,9 @@ const OpenCanvasInfoSchema = z.object({
   headSha: z.string(),
   webUrl: z.string(),
   author: z.string(),
+  assignees: z.array(z.string()),
   canvasName: z.string(),
-  postedBy: z.string(),
+  state: z.enum(['current', 'stale']),
   postedAt: z.string(),
 }) satisfies z.ZodType<OpenCanvasInfo>
 
@@ -211,8 +212,9 @@ async function readOpenCanvases(ctx: AppContext, state: ScanState): Promise<Open
         headSha: review.headSha,
         webUrl: review.webUrl,
         author: review.author,
+        assignees: review.assignees,
         canvasName: best.name,
-        postedBy: best.author.login,
+        state: best.parsed.shaPrefix === review.headSha.slice(0, 8) ? 'current' : 'stale',
         postedAt: best.postedAt,
       })
     } catch (err) {

@@ -9,14 +9,16 @@ const answer = body =>
     headers: { 'content-type': 'application/json' },
   })
 
+/** @type {import('./contract-types.js').OpenCanvasInfo} */
 const CANVAS = {
   number: 42,
   title: 'Widget',
   headSha: 'a'.repeat(40),
   webUrl: 'https://github.com/acme/widgets/pull/42',
   author: 'acme-dev',
+  assignees: ['octo', 'reviewer'],
   canvasName: 'pr-42-20260910t120000z-aaaaaaaa-acme-widgets-canvas.zip',
-  postedBy: 'octo',
+  state: 'current',
   postedAt: '2026-09-10T10:00:00Z',
 }
 
@@ -36,7 +38,15 @@ describe('renderOpenCanvases', () => {
     expect(link?.getAttribute('href')).toBe('/acme/widgets/review/42')
     expect(link?.textContent).toBe('#42 Widget')
     expect(root.textContent).toContain(CANVAS.canvasName)
-    expect(root.textContent).toContain('posted by @octo')
+    expect(root.textContent).toContain('@octo, @reviewer')
+    expect(root.textContent).not.toContain('posted by')
+    expect(root.querySelector('.pill')).toBeNull()
+  })
+
+  it('marks a canvas that names an older commit as stale', () => {
+    const root = document.createElement('div')
+    renderOpenCanvases(root, { ...EMPTY, canvases: [{ ...CANVAS, state: 'stale' }] }, '/acme/widgets/')
+    expect(root.querySelector('li .pill.stale')?.textContent).toBe('stale')
   })
 
   it('says when no open review carries a canvas', () => {

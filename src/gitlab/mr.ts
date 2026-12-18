@@ -111,6 +111,7 @@ const GlOpenMergeRequestSchema = z.object({
   description: z.string().nullable(),
   sha: z.string(),
   author: z.object({ username: z.string() }).nullable(),
+  assignees: z.array(z.object({ username: z.string() })).nullish(),
   updated_at: z.string(),
   web_url: z.string(),
 })
@@ -130,6 +131,7 @@ export async function listOpenMrs(client: HostClient, repo: Repo, limit: number)
     title: mr.title,
     body: mr.description ?? '',
     author: mr.author?.username ?? 'ghost',
+    assignees: (mr.assignees ?? []).map(assignee => assignee.username),
     headSha: mr.sha,
     updatedAt: mr.updated_at,
     webUrl: mr.web_url,
