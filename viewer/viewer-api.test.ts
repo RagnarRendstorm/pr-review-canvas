@@ -1,7 +1,7 @@
 import { buildCanvasComment, readCanvasComment } from '../src/canvas/comment.js'
 import { buildCanvasZipName } from '../src/canvas/name.js'
 import { buildCanvasZip, readCanvasZip, zipCanvas } from '../src/canvas/zip.js'
-import type { PrBundle, ReviewBodyResponse, StateResponse } from '../src/contract/api.js'
+import type { LoadProgress, PrBundle, ReviewBodyResponse, StateResponse } from '../src/contract/api.js'
 import type { CanvasManifest } from '../src/contract/canvas-manifest.js'
 import type { ReviewArtifact } from '../src/contract/review-artifact.js'
 import type { SettleResponse } from '../src/contract/self-review.js'
@@ -169,6 +169,24 @@ function viewer(
     api.handle(method, new URL(path, 'http://viewer.test'), body)
   return { ...github, call }
 }
+
+it('names the step of the load to the loading screen, and none once it settles', async () => {
+  const gate = Promise.withResolvers<void>()
+  const { call } = viewer({
+    routes: {
+      'repos/acme/widgets/pulls/42/comments': gate.promise.then(() => GH_REVIEW_COMMENTS),
+    },
+  })
+  const progress = async () => (await call('GET', '/api/prs/42/progress')).body as LoadProgress
+  expect(await progress()).toEqual({ stage: null })
+  const load = call('GET', '/api/prs/42')
+  await vi.waitFor(async () => {
+    expect((await progress()).stage).toBe('comments')
+  })
+  gate.resolve()
+  expect((await load).status).toBe(200)
+  expect(await progress()).toEqual({ stage: null })
+})
 
 it('shows the canvas comment of the head as a ready canvas over the diff GitHub serves', async () => {
   const { call } = viewer({ comments: [canvasComment(manifest())] })

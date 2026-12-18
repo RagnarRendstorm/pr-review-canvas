@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+### Loading
+
+- A page that waits for a review names the step it is on: the pull request, its commits, its
+  comments, the canvas, the diff, or the page. Before, it counted seconds only, and a first read of
+  a large pull request can take several seconds.
+
 ### Fixes
 
 - Resolving or reopening a point on a pull request reads your canvas comment again first, so it

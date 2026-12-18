@@ -8,6 +8,8 @@ import type {
   Capabilities,
   CarriedOverInfo,
   FileResponse,
+  LoadProgress,
+  LoadStage,
   PrBundle,
   ReviewBodyResponse,
   StaleInfo,
@@ -263,6 +265,11 @@ export function createViewerApi(
     reader === null ? prKey : `${prKey}@${reader.toLowerCase()}`
   const diffs = new Map<string, Promise<Derived>>()
   let loading: Promise<Loaded> | null = null
+  /**
+   * The step the page's load is on, for the progress route its loading screen polls: the first
+   * read of a pull request costs several GitHub calls, of which the page waits for all.
+   */
+  let reading: LoadStage | null = null
   /** One revision of a canvas at a time, so the comment shared last holds every settlement. */
   const reviseInTurn = oneAtATime<string>()
   /** Each reader's pending review on GitHub, as last read. */
@@ -461,10 +468,13 @@ export function createViewerApi(
   }
 
   async function load(): Promise<Loaded> {
+    reading = 'pull-request'
     const pr = await readPr(path => gh.api(path))
+    reading = 'comments'
     const fetched = await fetchComments(gh, pr.repo, target.number, pr.headSha, now)
     // GraphQL needs a token, so resolved threads read as open; that is expected here, not news.
     const warnings = fetched.warnings.filter(w => !w.startsWith('resolved state unavailable'))
+    reading = 'canvas'
     const canvas = await findCanvas(fetched.payload.issueComments, pr, warnings)
     if (canvas !== null) await deps.learn?.(canvas.artifact)
     return { pr, comments: fetched.payload, canvas, warnings }
@@ -572,6 +582,7 @@ export function createViewerApi(
     const { manifest } = canvas
     const artifact: ReviewArtifact = { ...canvas.artifact, source: 'import' }
     const info = { headSha: manifest.headSha, source: 'import' as const, manifest }
+    reading = 'diff'
     const own = await diffOf(manifest.mergeBaseSha, manifest.headSha)
     let status: PrBundle['status'] = 'ready'
     let carriedOver: CarriedOverInfo | undefined
@@ -592,6 +603,7 @@ export function createViewerApi(
         }
       }
     }
+    reading = 'page'
     // The author resolves points on a canvas of the head, as the local app's settle route requires,
     // from one tab of this browser at a time.
     const selfReview =
@@ -986,7 +998,14 @@ export function createViewerApi(
     const key = keyOf(reader)
     const rest = parts.slice(3)
     const sub = rest.join('/')
-    if (method === 'GET' && sub === '') return bundle(url.searchParams.get('refresh') === '1', reader)
+    if (method === 'GET' && sub === 'progress') return { stage: reading } satisfies LoadProgress
+    if (method === 'GET' && sub === '') {
+      try {
+        return await bundle(url.searchParams.get('refresh') === '1', reader)
+      } finally {
+        reading = null
+      }
+    }
     if (method === 'GET' && sub === 'patches') return patches(url.searchParams.get('headSha'))
     if (method === 'GET' && sub === 'file') return file(url.searchParams)
     const input = (body ?? {}) as Record<string, unknown>

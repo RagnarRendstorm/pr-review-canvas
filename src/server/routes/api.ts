@@ -7,6 +7,8 @@ import type {
   ContextResponse,
   FileResponse,
   HealthResponse,
+  LoadProgress,
+  LoadStage,
   OpenCanvasesResponse,
   PatchesResponse,
   SharedCanvasFetchResponse,
@@ -220,13 +222,35 @@ export function apiRoutes(ctx: AppContext): Hono {
     return c.json(body)
   })
 
+  /**
+   * The step each target's page load is on. The loading screen asks for it while it waits: the
+   * first read of a target after the server starts costs several forge calls and a git fetch. One
+   * page loads a target at a time, so the entry lives only while that request runs.
+   */
+  const loadStages = new Map<ReviewKey, LoadProgress>()
+
+  api.get('/prs/:n/progress', c => {
+    const body: LoadProgress = loadStages.get(parseTargetKey(c.req.param('n'))) ?? { stage: null }
+    return c.json(body)
+  })
+
   api.get('/prs/:n', async c => {
     const key = parseTargetKey(c.req.param('n'))
-    const opts = { refresh: c.req.query('refresh') === '1', poll: c.req.query('poll') === '1' }
-    const bundle = isLocalKey(key)
-      ? await resolveLocalBundle(ctx, loader, key, opts)
-      : await resolveBundle(ctx, loader, key, opts)
-    return c.json(bundle)
+    const poll = c.req.query('poll') === '1'
+    const opts = {
+      refresh: c.req.query('refresh') === '1',
+      poll,
+      // A poll answers from the head on screen, and no loading screen waits for it.
+      ...(poll ? {} : { onStage: (stage: LoadStage) => loadStages.set(key, { stage }) }),
+    }
+    try {
+      const bundle = isLocalKey(key)
+        ? await resolveLocalBundle(ctx, loader, key, opts)
+        : await resolveBundle(ctx, loader, key, opts)
+      return c.json(bundle)
+    } finally {
+      if (!poll) loadStages.delete(key)
+    }
   })
 
   // The diff on screen, which the patches and file routes both read. A sha the page names is the

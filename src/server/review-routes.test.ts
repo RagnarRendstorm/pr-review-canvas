@@ -2,6 +2,7 @@ import { readFile, rm as removeDirectory, writeFile } from 'node:fs/promises'
 // @vitest-environment node
 // The routes that change something: local review state, comments, and the sign-off review.
 import type {
+  LoadProgress,
   PostCommentResponse,
   PostReviewResponse,
   ReviewBodyResponse,
@@ -28,6 +29,7 @@ import { fakePendingReview } from '../testing/github-pending.js'
 import {
   BASE_SHA,
   GH_PULL,
+  GH_REVIEW_COMMENTS,
   ghFor42,
   gitFor42,
   HEAD_SHA,
@@ -1200,6 +1202,37 @@ describe('the pending review', () => {
     expect(sent.state.posted).toMatchObject([{ commentId: 5003, pointFingerprint: 'fp-1' }])
     // The cached comments no longer name the review, so a reload offers single comments again.
     expect((await bundle()).comments.pendingReview).toBe(false)
+  })
+})
+
+describe('GET /api/prs/:n/progress', () => {
+  it('names the step of the first read, and reports none once it settles', async () => {
+    const gate = Promise.withResolvers<void>()
+    const requested = Promise.withResolvers<void>()
+    const gh = ghFor42({
+      routes: {
+        'repos/acme/widgets/pulls/42/comments': ghHandler(async () => {
+          requested.resolve()
+          await gate.promise
+          return GH_REVIEW_COMMENTS
+        }),
+      },
+    })
+    const t = await makeTestContext({ git: gitFor42(), gh })
+    try {
+      const app = createApp(t.ctx)
+      const progress = async () =>
+        (await (await app.request('/api/prs/42/progress', { headers: LOCAL })).json()) as LoadProgress
+      expect(await progress()).toEqual({ stage: null })
+      const bundle = app.request('/api/prs/42', { headers: LOCAL })
+      await requested.promise
+      expect(await progress()).toEqual({ stage: 'comments' })
+      gate.resolve()
+      expect((await bundle).status).toBe(200)
+      expect(await progress()).toEqual({ stage: null })
+    } finally {
+      await t.cleanup()
+    }
   })
 })
 

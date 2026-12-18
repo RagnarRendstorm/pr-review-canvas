@@ -98,7 +98,7 @@ export function reviewPage(
     appearance,
     app: true,
     body: html`<a class="skip" href="#main">Skip to content</a>
-<pr-app class="page" data-pr="${key}"><div class="loading" role="status" aria-live="polite"><span class="spin" aria-hidden="true"></span>Loading ${what}… <span class="muted" data-loading-elapsed></span></div></pr-app>`,
+<pr-app class="page" data-pr="${key}"><div class="loading" role="status" aria-live="polite"><span class="spin" aria-hidden="true"></span><span data-loading-stage>Loading ${what}…</span> <span class="muted" data-loading-elapsed></span></div></pr-app>`,
   })
 }
 

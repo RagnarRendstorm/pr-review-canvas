@@ -7,6 +7,7 @@ import {
   ApiError,
   fetchBundle,
   fetchFile,
+  fetchJson,
   fetchPatches,
   fetchSharedCanvas,
   importCanvas,
@@ -69,6 +70,16 @@ import { currentHost, hostLabel, isViewer, setHost, setPendingOnHost, setViewer 
 
 /** @typedef {import('./contract-types.js').ReviewKey} ReviewKey */
 /** @typedef {import('./contract-types.js').ReviewBootstrap} Bootstrap */
+
+/** What the loading screen calls each step of the read the server reports. */
+const LOAD_STEPS = {
+  'pull-request': 'Reading the pull request',
+  commits: 'Fetching its commits',
+  comments: 'Reading its comments',
+  canvas: 'Reading the canvas',
+  diff: 'Building the diff',
+  page: 'Preparing the page',
+}
 
 /** @returns {Bootstrap | null} */
 function readBootstrap() {
@@ -212,21 +223,40 @@ export class PrAppElement extends HTMLElement {
   }
 
   /**
-   * Seconds the load has taken, on the loading screen the page paints before its first request. A
-   * read of a review and its published canvas can take several seconds, and a still screen reads
-   * as a stuck one. Stops when the screen it counts on is replaced.
+   * Seconds the load has taken and the step it is on, on the loading screen the page paints before
+   * its first request. The first read of a review and its published canvas after the server starts
+   * costs several forge calls and a git fetch, and a still screen reads as a stuck one. Stops when
+   * the screen it counts on is replaced.
    */
   startLoadingClock() {
     this.stopLoadingClock()
     const since = Date.now()
+    const target = this.dataset['pr']
+    let asking = false
     this.loadingClock = setInterval(() => {
-      const el = this.querySelector('[data-loading-elapsed]')
-      if (el === null) {
+      const clock = this.querySelector('[data-loading-elapsed]')
+      const stage = this.querySelector('[data-loading-stage]')
+      if (clock === null || stage === null) {
         this.stopLoadingClock()
         return
       }
       const seconds = Math.round((Date.now() - since) / 1000)
-      el.textContent = seconds >= 1 ? `${String(seconds)}s` : ''
+      clock.textContent = seconds >= 1 ? `${String(seconds)}s` : ''
+      // A progress request that outlives the screen answers into elements that are gone.
+      if (asking || target === undefined) return
+      asking = true
+      void (async () => {
+        try {
+          const raw = await fetchJson(`/api/prs/${encodeURIComponent(target)}/progress`)
+          const progress = /** @type {import('./contract-types.js').LoadProgress | null} */ (raw)
+          const step = progress === null ? null : progress.stage
+          if (step !== null) stage.textContent = `${LOAD_STEPS[step]}…`
+        } catch {
+          // A progress that fails says nothing new: the clock keeps counting.
+        } finally {
+          asking = false
+        }
+      })()
     }, 1_000)
   }
 

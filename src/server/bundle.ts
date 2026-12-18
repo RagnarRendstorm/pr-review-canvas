@@ -3,6 +3,7 @@ import type {
   CanvasInfo,
   Capabilities,
   CarriedOverInfo,
+  LoadStage,
   PrBundle,
   SharedCanvasInfo,
   StaleInfo,
@@ -39,6 +40,11 @@ export interface BundleOptions {
    * commit and another `derived/` tree behind it.
    */
   poll?: boolean
+  /**
+   * Names the step this read is on, for the page's loading screen. Absent on the requests nobody
+   * waits for: the background poller and the home page's warm scan.
+   */
+  onStage?: (stage: LoadStage) => void
 }
 
 export interface DiscoveryRun {
@@ -94,6 +100,31 @@ export function createPrLoader(ctx: AppContext) {
    * page is polling for, so it resolves again.
    */
   const localHeads = new Map<LocalKey, { head: Pr; preparedSha: string | null }>()
+  /**
+   * The step each number's read is on, and who waits for it. A page asks for its patches before its
+   * bundle, so the read starts before the bundle's request reports a step: a watcher that arrives
+   * late gets the step in flight at once.
+   */
+  const stageOf = new Map<number, LoadStage>()
+  const stageWatchers = new Map<number, Set<(stage: LoadStage) => void>>()
+
+  function say(number: number, stage: LoadStage): void {
+    stageOf.set(number, stage)
+    for (const watch of stageWatchers.get(number) ?? []) watch(stage)
+  }
+
+  /** Reports the read's steps to `watch` until the returned function runs. */
+  function watchStages(number: number, watch: (stage: LoadStage) => void): () => void {
+    const watchers = stageWatchers.get(number) ?? new Set()
+    stageWatchers.set(number, watchers)
+    watchers.add(watch)
+    const current = stageOf.get(number)
+    if (current !== undefined) watch(current)
+    return () => {
+      watchers.delete(watch)
+      if (watchers.size === 0) stageWatchers.delete(number)
+    }
+  }
 
   /** One local review's cached meta, which `prepare` wrote. */
   async function localPr(key: LocalKey): Promise<Pr> {
@@ -127,9 +158,11 @@ export function createPrLoader(ctx: AppContext) {
     meta: PrMeta
   ): Promise<{ pr: Pr; comments: CommentsPayload; warnings: string[] }> {
     const { host, repo } = ctx.config
+    say(number, 'commits')
     const shas = await fetchPrRefs(ctx.git, host, meta)
     const pr = toPr(meta, repo, shas)
     await ctx.prs.writePr(number, pr)
+    say(number, 'comments')
     const { payload, warnings } = await ctx.prs.refreshComments(number, () =>
       host.fetchComments(ctx.gh, repo, number, shas.headSha, ctx.now)
     )
@@ -154,9 +187,13 @@ export function createPrLoader(ctx: AppContext) {
   function firstLoad(number: number): ReturnType<typeof refreshPr> {
     const running = firstLoads.get(number)
     if (running !== undefined) return running
+    say(number, 'pull-request')
     const work = fetchMeta(number)
       .then(meta => refreshPr(number, meta))
-      .finally(() => firstLoads.delete(number))
+      .finally(() => {
+        firstLoads.delete(number)
+        stageOf.delete(number)
+      })
     firstLoads.set(number, work)
     return work
   }
@@ -170,18 +207,27 @@ export function createPrLoader(ctx: AppContext) {
       number: number,
       opts: BundleOptions
     ): Promise<{ pr: Pr; comments: CommentsPayload; warnings: string[] }> {
-      if (opts.refresh) return refreshPr(number, await fetchMeta(number))
-      const cached = await readCached(number)
-      if (cached === null) return firstLoad(number)
-      if (opts.poll === true) return cached
-      const meta = await fetchMeta(number)
-      // A pull request moved to another base branch reviews another diff of the same head. Settled
-      // 2026-10-09: a base rewritten under the same name waits for Refresh, rather than a git fetch
-      // on every load.
-      if (meta.headSha === cached.pr.headSha && meta.baseRef === cached.pr.baseRef) {
-        return cached
+      const unwatch = opts.onStage === undefined ? null : watchStages(number, opts.onStage)
+      try {
+        if (opts.refresh) {
+          say(number, 'pull-request')
+          return await refreshPr(number, await fetchMeta(number))
+        }
+        const cached = await readCached(number)
+        if (cached === null) return await firstLoad(number)
+        if (opts.poll === true) return cached
+        say(number, 'pull-request')
+        const meta = await fetchMeta(number)
+        // A pull request moved to another base branch reviews another diff of the same head. Settled
+        // 2026-10-09: a base rewritten under the same name waits for Refresh, rather than a git fetch
+        // on every load.
+        if (meta.headSha === cached.pr.headSha && meta.baseRef === cached.pr.baseRef) {
+          return cached
+        }
+        return await refreshPr(number, meta)
+      } finally {
+        unwatch?.()
       }
-      return refreshPr(number, meta)
     },
     async refreshComments(number: number): Promise<{ comments: CommentsPayload; warnings: string[] }> {
       const pr = await currentPr(number)
@@ -454,12 +500,15 @@ export async function resolveLocalBundle(
   key: LocalKey,
   opts: BundleOptions
 ): Promise<PrBundle> {
+  opts.onStage?.('commits')
   const head = await loader.localHead(key, opts)
   const warnings = [...ctx.projectConfig.warnings]
 
+  opts.onStage?.('canvas')
   const found = await ctx.canvases.findForLocal(key, head.headSha)
   const loaded = found.status === 'missing' ? null : await loadCanvas(ctx, found)
   const canvas = reviewedDiff(found, head, loaded?.canvas.manifest ?? null)
+  opts.onStage?.('diff')
   const diff = await shownDiff(ctx, canvas, loaded)
   if (diff.warning !== null && loaded !== null) {
     warnings.push(diff.warning)
@@ -470,6 +519,7 @@ export async function resolveLocalBundle(
   }
   // Local work is on no forge, so the only diffstat there is is the one in the diff on screen.
   const pr: Pr = { ...head, ...countDiff(diff.files) }
+  opts.onStage?.('page')
   const base = await bundleBase(ctx, key, {
     pr,
     comments: noComments(pr.headSha, ctx.now),
@@ -524,6 +574,7 @@ export async function resolveBundle(
     }
   }
 
+  opts.onStage?.('canvas')
   let found = await lookupCanvas(ctx, number, pr)
   let sharedCanvas: SharedCanvasInfo | null = null
   // A canvas for this very head beats anything attached to the PR, so an ordinary load runs
@@ -541,6 +592,7 @@ export async function resolveBundle(
 
   const loaded = found.status === 'missing' ? null : await loadCanvas(ctx, found)
   const canvas = reviewedDiff(found, pr, loaded?.canvas.manifest ?? null)
+  opts.onStage?.('diff')
   const diff = await shownDiff(ctx, canvas, loaded)
   if (diff.warning !== null) {
     warnings.push(diff.warning)
@@ -549,6 +601,7 @@ export async function resolveBundle(
   if (screen.warning !== undefined) {
     warnings.push(screen.warning)
   }
+  opts.onStage?.('page')
   const base = await bundleBase(ctx, number, {
     pr,
     comments,

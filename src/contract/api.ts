@@ -331,6 +331,19 @@ export interface OpenCanvasesProgress {
   storedAt: string | null
 }
 
+/**
+ * A step in the read of a page's bundle. The first read of a target after the server starts costs
+ * several forge calls and a git fetch, so its loading screen names each step instead of counting
+ * seconds in the dark. A local review's read has no forge side.
+ */
+export type LoadStage = 'pull-request' | 'commits' | 'comments' | 'canvas' | 'diff' | 'page'
+
+/** `GET /api/prs/:n/progress`: the step the target's bundle read is on, while one runs. */
+export interface LoadProgress {
+  /** Null when no request reads this target's bundle now. */
+  stage: LoadStage | null
+}
+
 /** The JSON the review page carries in its bootstrap script; the app reads it before any request. */
 export interface ReviewBootstrap {
   prNumber: ReviewKey

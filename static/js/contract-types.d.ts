@@ -8,6 +8,8 @@ export type {
   ErrorEnvelope,
   FileResponse,
   ImportResult,
+  LoadProgress,
+  LoadStage,
   OpenCanvasInfo,
   OpenCanvasesProgress,
   OpenCanvasesResponse,

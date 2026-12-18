@@ -285,7 +285,7 @@ async function main(): Promise<void> {
   bootstrap.textContent = JSON.stringify(bootstrapFor(target, choices))
   document.head.append(bootstrap)
   document.body.innerHTML = `<a class="skip" href="#main">Skip to content</a>
-<pr-app class="page" data-pr="${target.number}"><div class="loading">Loading PR #${target.number}…</div></pr-app>`
+<pr-app class="page" data-pr="${target.number}"><div class="loading" role="status" aria-live="polite"><span data-loading-stage>Loading PR #${target.number}…</span> <span class="muted" data-loading-elapsed></span></div></pr-app>`
   say = mountAccount(auth, gh, redirectUri, notice, required)
   await import('../static/js/app.js')
 }
