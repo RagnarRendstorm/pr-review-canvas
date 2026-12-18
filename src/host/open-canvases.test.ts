@@ -1,11 +1,15 @@
 // @vitest-environment node
+import { rm } from 'node:fs/promises'
+import { vi } from 'vitest'
 import { buildCanvasZipName } from '../canvas/name.js'
 import type { IssueComment } from '../contract/comments.js'
 import {
   createFakeGh,
+  type FakeGh,
   type FakeGhRoute,
   ghError,
   ghJson,
+  makeTempDir,
   makeTestContext,
   TEST_REPO,
 } from '../testing/fakes.js'
@@ -61,6 +65,16 @@ function openPull(number: number) {
 const PULLS_PATH = 'repos/acme/widgets/pulls'
 const commentsPath = (number: number) => `repos/acme/widgets/issues/${String(number)}/comments`
 
+/** A host with one open pull request that carries a canvas. */
+function canvasHost(): FakeGh {
+  return createFakeGh({
+    routes: {
+      [PULLS_PATH]: ghJson([openPull(42)]),
+      [commentsPath(42)]: ghJson([rawComment({ login: 'octo', association: 'MEMBER' })]),
+    },
+  })
+}
+
 describe('createOpenCanvasScanner', () => {
   it('lists the canvas published on an open pull request', async () => {
     const gh = createFakeGh({
@@ -88,6 +102,44 @@ describe('createOpenCanvasScanner', () => {
       ],
       warnings: [],
     })
+  })
+
+  it('reads the review a listed row opens, ahead of the click', async () => {
+    const { ctx } = await makeTestContext({ gh: canvasHost() })
+    const warm = vi.fn(async () => undefined)
+    await createOpenCanvasScanner(ctx, warm).scan()
+    await vi.waitFor(() => {
+      expect(warm).toHaveBeenCalledWith(42)
+    })
+  })
+
+  it('answers a scan before it reads the reviews behind its rows', async () => {
+    const { ctx } = await makeTestContext({ gh: canvasHost() })
+    const never = Promise.withResolvers<void>().promise
+    const body = await createOpenCanvasScanner(ctx, () => never).scan()
+    expect(body.canvases.map(canvas => canvas.number)).toEqual([42])
+  })
+
+  it('reads each row at most once per head', async () => {
+    const { ctx } = await makeTestContext({ gh: canvasHost() })
+    const warm = vi.fn(async () => undefined)
+    const scanner = createOpenCanvasScanner(ctx, warm)
+    await scanner.scan()
+    await vi.waitFor(() => {
+      expect(warm).toHaveBeenCalledTimes(1)
+    })
+    await scanner.scan({ refresh: true })
+    expect(warm).toHaveBeenCalledTimes(1)
+  })
+
+  it('reads no review when no row has a canvas', async () => {
+    const gh = createFakeGh({
+      routes: { [PULLS_PATH]: ghJson([openPull(42)]), [commentsPath(42)]: ghJson([]) },
+    })
+    const { ctx } = await makeTestContext({ gh })
+    const warm = vi.fn(async () => undefined)
+    await createOpenCanvasScanner(ctx, warm).scan()
+    expect(warm).not.toHaveBeenCalled()
   })
 
   it('skips a canvas posted by someone without a role on the repository', async () => {
@@ -188,15 +240,20 @@ describe('createOpenCanvasScanner', () => {
   it('keeps a newer scan when an older one fails', async () => {
     const gh = createFakeGh()
     const denials: Array<(err: Error) => void> = []
+    const arrived = Promise.withResolvers<void>()
     gh.api = async () => {
       const { promise, reject } = Promise.withResolvers<unknown>()
       denials.push(reject)
+      if (denials.length === 2) {
+        arrived.resolve()
+      }
       return promise
     }
     const { ctx } = await makeTestContext({ gh })
     const scanner = createOpenCanvasScanner(ctx)
     const first = scanner.scan()
     const second = scanner.scan({ refresh: true })
+    await arrived.promise
     for (const deny of denials) {
       deny(new Error('down'))
     }
@@ -216,5 +273,93 @@ describe('createOpenCanvasScanner', () => {
       (await makeTestContext({ gh: createFakeGh({ routes }) })).ctx
     ).scan()
     expect(body).toMatchObject({ scanned: 50, truncated: true, canvases: [] })
+  })
+
+  it('reports how many reviews the running scan has read', async () => {
+    const gates: Array<PromiseWithResolvers<unknown>> = []
+    const arrived = Promise.withResolvers<void>()
+    const gh = createFakeGh()
+    gh.api = p => {
+      gh.calls.push({ kind: 'api', path: p, params: {} })
+      if (p === PULLS_PATH) {
+        return Promise.resolve([openPull(42), openPull(43)])
+      }
+      const gate = Promise.withResolvers<unknown>()
+      gates.push(gate)
+      if (gates.length === 2) {
+        arrived.resolve()
+      }
+      return gate.promise
+    }
+    const { ctx } = await makeTestContext({ gh })
+    const scanner = createOpenCanvasScanner(ctx)
+    expect(scanner.progress()).toEqual({ running: false, checked: 0, total: null, storedAt: null })
+    const scan = scanner.scan()
+    await arrived.promise
+    expect(scanner.progress()).toEqual({ running: true, checked: 0, total: 2, storedAt: null })
+    gates[0]?.resolve([])
+    await vi.waitFor(() => {
+      expect(scanner.progress().checked).toBe(1)
+    })
+    gates[1]?.resolve([])
+    const body = await scan
+    expect(scanner.progress()).toEqual({
+      running: false,
+      checked: 0,
+      total: null,
+      storedAt: body.checkedAt,
+    })
+  })
+
+  it('answers a restarted process from the scan the last one stored', async () => {
+    const dataDir = await makeTempDir()
+    const gh = canvasHost()
+    try {
+      const first = await makeTestContext({ gh, dataDir })
+      expect((await createOpenCanvasScanner(first.ctx).scan()).canvases).toHaveLength(1)
+      const reads = gh.calls.length
+      const second = await makeTestContext({ gh, dataDir })
+      const body = await createOpenCanvasScanner(second.ctx).scan()
+      expect(body.canvases.map(canvas => canvas.number)).toEqual([42])
+      expect(gh.calls.length).toBe(reads)
+    } finally {
+      await rm(dataDir, { recursive: true, force: true })
+    }
+  })
+
+  it('paints the stored answer while it reads the host again', async () => {
+    const dataDir = await makeTempDir()
+    const gh = canvasHost()
+    try {
+      await createOpenCanvasScanner((await makeTestContext({ gh, dataDir })).ctx).scan()
+      const gate = Promise.withResolvers<unknown>()
+      const arrived = Promise.withResolvers<void>()
+      gh.api = p => {
+        gh.calls.push({ kind: 'api', path: p, params: {} })
+        if (p === PULLS_PATH) {
+          return Promise.resolve([openPull(43)])
+        }
+        arrived.resolve()
+        return gate.promise
+      }
+      const later = await makeTestContext({
+        gh,
+        dataDir,
+        now: () => new Date('2026-09-10T12:05:00.000Z'),
+      })
+      const scanner = createOpenCanvasScanner(later.ctx)
+      // Five minutes old: past the cache, inside the day a stored answer may paint.
+      const painted = await scanner.scan()
+      expect(painted.canvases.map(canvas => canvas.number)).toEqual([42])
+      await arrived.promise
+      expect(scanner.progress()).toMatchObject({ running: true, total: 1 })
+      gate.resolve([])
+      await vi.waitFor(() => {
+        expect(scanner.progress().running).toBe(false)
+      })
+      expect((await scanner.scan()).canvases).toEqual([])
+    } finally {
+      await rm(dataDir, { recursive: true, force: true })
+    }
   })
 })

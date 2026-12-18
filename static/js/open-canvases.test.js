@@ -1,6 +1,13 @@
 // @vitest-environment happy-dom
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { renderOpenCanvases } from './open-canvases.js'
+import { paintProgress, renderOpenCanvases } from './open-canvases.js'
+
+/** @param {unknown} body */
+const answer = body =>
+  new Response(JSON.stringify(body), {
+    status: 200,
+    headers: { 'content-type': 'application/json' },
+  })
 
 const CANVAS = {
   number: 42,
@@ -59,6 +66,27 @@ describe('renderOpenCanvases', () => {
   })
 })
 
+describe('paintProgress', () => {
+  it('shows how far the scan has come once it knows the total', () => {
+    const root = document.createElement('div')
+    paintProgress(root, { checked: 12, total: 50 })
+    const line = root.querySelector('.pline')
+    expect(line?.classList.contains('indeterminate')).toBe(false)
+    expect(line?.getAttribute('role')).toBe('progressbar')
+    expect(line?.getAttribute('aria-valuenow')).toBe('12')
+    expect(line?.getAttribute('aria-valuemax')).toBe('50')
+    expect(root.querySelector('.ptext')?.textContent).toBe('Checked 12 of 50 open reviews…')
+  })
+
+  it('slides the bar until the scan knows its total', () => {
+    const root = document.createElement('div')
+    paintProgress(root, { checked: 0, total: null })
+    expect(root.querySelector('.pline')?.classList.contains('indeterminate')).toBe(true)
+    expect(root.querySelector('.ptext')?.textContent).toBe('Checking open reviews for a published canvas…')
+    expect(root.querySelector('.ptext')?.getAttribute('aria-live')).toBe('polite')
+  })
+})
+
 describe('the home page panel', () => {
   afterEach(() => {
     vi.unstubAllGlobals()
@@ -73,13 +101,7 @@ describe('the home page panel', () => {
 
   it('reads the scan and paints it', async () => {
     bootstrap({ base: '/acme/widgets/' })
-    const fetch = vi.fn(
-      async () =>
-        new Response(JSON.stringify({ ...EMPTY, canvases: [CANVAS] }), {
-          status: 200,
-          headers: { 'content-type': 'application/json' },
-        })
-    )
+    const fetch = vi.fn(async () => answer({ ...EMPTY, canvases: [CANVAS] }))
     vi.stubGlobal('fetch', fetch)
     vi.resetModules()
     await import('./open-canvases.js')
@@ -87,6 +109,32 @@ describe('the home page panel', () => {
       expect(document.querySelector('[data-open-canvases] li')).not.toBeNull()
     })
     expect(fetch).toHaveBeenCalledWith('/acme/widgets/api/open-canvases', expect.anything())
+  })
+
+  it('asks again for the answer the scan behind the stored one found', async () => {
+    bootstrap({ base: '/acme/widgets/' })
+    const newer = { ...EMPTY, checkedAt: '2026-09-10T12:05:00.000Z', canvases: [CANVAS] }
+    let scans = 0
+    let polls = 0
+    const fetch = vi.fn(async url => {
+      if (String(url).endsWith('/progress')) {
+        polls += 1
+        return answer(
+          polls === 1
+            ? { running: true, checked: 2, total: 50, storedAt: null }
+            : { running: false, checked: 0, total: null, storedAt: newer.checkedAt }
+        )
+      }
+      scans += 1
+      return answer(scans === 1 ? EMPTY : newer)
+    })
+    vi.stubGlobal('fetch', fetch)
+    vi.resetModules()
+    await import('./open-canvases.js')
+    await vi.waitFor(() => {
+      expect(document.querySelector('[data-open-canvases] li a')?.textContent).toBe('#42 Widget')
+    })
+    expect(scans).toBe(2)
   })
 
   it('says why the scan failed', async () => {

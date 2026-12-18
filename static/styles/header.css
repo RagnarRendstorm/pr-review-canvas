@@ -199,12 +199,33 @@ h1 .num {
 .pline {
   flex: 1;
   height: 6px;
+  overflow: hidden;
   background: linear-gradient(var(--line), var(--line)) 0 50% / 100% 1px no-repeat;
 }
 .pline span {
   display: block;
   height: 100%;
   background: var(--progress);
+}
+/* A scan that has not counted its reviews yet: the fill slides until the total is known. */
+.pline.indeterminate span {
+  width: 40%;
+  animation: pline-slide 1.2s ease-in-out infinite;
+}
+@keyframes pline-slide {
+  from {
+    transform: translateX(-100%);
+  }
+  to {
+    transform: translateX(260%);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .pline.indeterminate span {
+    width: 100%;
+    opacity: 0.4;
+    animation: none;
+  }
 }
 .ptext {
   font-size: 12px;

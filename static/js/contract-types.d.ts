@@ -9,6 +9,7 @@ export type {
   FileResponse,
   ImportResult,
   OpenCanvasInfo,
+  OpenCanvasesProgress,
   OpenCanvasesResponse,
   PatchesResponse,
   PostCommentResponse,

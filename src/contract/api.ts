@@ -308,6 +308,26 @@ export interface OpenCanvasesResponse {
   warnings: string[]
 }
 
+/**
+ * The home page's watch over the scan behind `OpenCanvasesResponse`, so a first scan that reads
+ * fifty reviews shows how far it has come. `GET /api/open-canvases/progress` answers it.
+ */
+export interface OpenCanvasesProgress {
+  /** Whether a scan reads the host now. */
+  running: boolean
+  /**
+   * Reviews the running scan has read, and how many it reads. Both describe the running scan, so
+   * they are 0 and null when none runs; `total` is null until the list of reviews arrives.
+   */
+  checked: number
+  total: number | null
+  /**
+   * When the answer a request receives now was read, which is the `checkedAt` of that answer. A
+   * page compares it with the answer it painted, and asks again when the scan found a newer one.
+   */
+  storedAt: string | null
+}
+
 /** The JSON the review page carries in its bootstrap script; the app reads it before any request. */
 export interface ReviewBootstrap {
   prNumber: ReviewKey

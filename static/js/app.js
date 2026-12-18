@@ -199,16 +199,46 @@ export class PrAppElement extends HTMLElement {
    * @type {ReturnType<typeof createGeneration> | null}
    */
   generation = null
+  /** @type {ReturnType<typeof setInterval> | null} */
+  loadingClock = null
 
   connectedCallback() {
     // Once per element: the content is re-rendered on every flip, the element itself is not.
     wireCopyCommands(this)
     wireWrapCommands(this)
     wireEnvBadge(this)
+    this.startLoadingClock()
     void this.boot()
   }
 
+  /**
+   * Seconds the load has taken, on the loading screen the page paints before its first request. A
+   * read of a review and its published canvas can take several seconds, and a still screen reads
+   * as a stuck one. Stops when the screen it counts on is replaced.
+   */
+  startLoadingClock() {
+    this.stopLoadingClock()
+    const since = Date.now()
+    this.loadingClock = setInterval(() => {
+      const el = this.querySelector('[data-loading-elapsed]')
+      if (el === null) {
+        this.stopLoadingClock()
+        return
+      }
+      const seconds = Math.round((Date.now() - since) / 1000)
+      el.textContent = seconds >= 1 ? `${String(seconds)}s` : ''
+    }, 1_000)
+  }
+
+  stopLoadingClock() {
+    if (this.loadingClock !== null) {
+      clearInterval(this.loadingClock)
+      this.loadingClock = null
+    }
+  }
+
   disconnectedCallback() {
+    this.stopLoadingClock()
     this.stopPolling()
     this.settledPoller?.stop()
     this.settledPoller = null
@@ -307,6 +337,7 @@ export class PrAppElement extends HTMLElement {
     if (!boot) {
       return
     }
+    this.stopLoadingClock()
     this.stopPolling()
     this.settledPoller?.stop()
     this.settledPoller = null

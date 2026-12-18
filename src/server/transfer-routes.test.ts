@@ -1,11 +1,18 @@
 // @vitest-environment node
 // The three transfer routes and the two bundle paths they feed: a stale canvas and a canvas
 // discovered on the pull request.
+import { vi } from 'vitest'
 import { buildCanvasComment } from '../canvas/comment.js'
+import { buildCanvasZipName } from '../canvas/name.js'
 import { importCanvas } from '../canvas/import.js'
 import type { CanvasTally } from '../review/self-review.js'
 import { buildCanvasZip, CANVAS_ZIP_MAX_BYTES, readCanvasZip } from '../canvas/zip.js'
-import type { ImportResult, PrBundle, SharedCanvasFetchResponse } from '../contract/api.js'
+import type {
+  ImportResult,
+  OpenCanvasesResponse,
+  PrBundle,
+  SharedCanvasFetchResponse,
+} from '../contract/api.js'
 import type { CanvasManifest } from '../contract/canvas-manifest.js'
 import type { ReviewArtifact } from '../contract/review-artifact.js'
 import {
@@ -675,5 +682,48 @@ describe('transfer routes', () => {
       expect(bundle.sharedCanvas).toBeUndefined()
       expect(fetches.count()).toBe(0)
     })
+  })
+
+  it('imports a listed canvas before its row is opened', async () => {
+    const zip = {
+      name: buildCanvasZipName({
+        repo: TEST_REPO,
+        headSha: HEAD_SHA,
+        generatedAt: '2026-09-10T11:00:00Z',
+        prNumber: 42,
+      }),
+      headSha: HEAD_SHA,
+      prNumber: 42,
+      bytes: buildCanvasZip(manifest(HEAD_SHA), artifactFor(HEAD_SHA)),
+    }
+    const options: FakeGhOptions = ghWithBody('')
+    options.routes = {
+      ...options.routes,
+      'repos/acme/widgets/pulls': ghJson([GH_PULL]),
+      'repos/acme/widgets/issues/42/comments': ghJson([
+        {
+          id: 7,
+          user: { login: 'octocat' },
+          body: buildCanvasComment(zip, NO_POINTS, 65_536),
+          created_at: '2026-09-10T11:00:00Z',
+          updated_at: '2026-09-10T11:00:00Z',
+          html_url: 'https://github.com/acme/widgets/pull/42#issuecomment-7',
+        },
+      ]),
+    }
+    t = await makeTestContext({ git: gitWithHistory(), gh: createFakeGh(options) })
+    const app = createApp(t.ctx)
+    const listed = await json<OpenCanvasesResponse>(
+      await app.request('/api/open-canvases', { headers: LOCAL })
+    )
+    expect(listed.canvases.map(canvas => canvas.number)).toEqual([42])
+    // The scan reads that review behind the row, so opening it finds the canvas already stored
+    // and needs no discovery.
+    await vi.waitFor(async () => {
+      expect((await t.ctx.canvases.findForPr(42, HEAD_SHA)).status).toBe('ready')
+    })
+    const bundle = await json<PrBundle>(await app.request('/api/prs/42', { headers: LOCAL }))
+    expect(bundle.status).toBe('ready')
+    expect(bundle.sharedCanvas).toBeUndefined()
   })
 })

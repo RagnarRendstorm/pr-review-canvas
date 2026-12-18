@@ -4,6 +4,7 @@ import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
 import os from 'node:os'
 import path from 'node:path'
 import { Writable } from 'node:stream'
+import { setTimeout as sleep } from 'node:timers/promises'
 import { stripVTControlCharacters } from 'node:util'
 import type { AgentRunner } from '../acpx/acpx.js'
 import type { CheckoutGit } from '../chat/checkouts.js'
@@ -446,6 +447,26 @@ export async function makeTempDir(prefix = 'pr-review-test-'): Promise<string> {
   return mkdtemp(path.join(os.tmpdir(), prefix))
 }
 
+/**
+ * Removes a test's data dir. Work a request starts and does not wait for, such as the scan that
+ * reads the reviews behind the home page's rows, can still write into the directory while it is
+ * removed; a few attempts wait that work out before the error is raised.
+ */
+async function removeDataDir(dir: string): Promise<void> {
+  for (let attempt = 1; ; attempt++) {
+    try {
+      await rm(dir, { recursive: true, force: true })
+      return
+    } catch (err) {
+      const code = (err as NodeJS.ErrnoException).code
+      if (attempt === 20 || (code !== 'ENOTEMPTY' && code !== 'EBUSY')) {
+        throw err
+      }
+      await sleep(50)
+    }
+  }
+}
+
 /** The variables a `git commit` sets for its hooks, which name who the commit is by. */
 const IDENTITY_ENV_VARS = [
   'GIT_AUTHOR_NAME',
@@ -533,8 +554,7 @@ export async function makeTestContext(opts: TestContextOptions = {}): Promise<Te
     generation: createContextGeneration(parts, clone.generationLane, () => ctx),
   }
   // A data dir the caller shares belongs to the caller, who removes it once.
-  const cleanup =
-    opts.dataDir === undefined ? () => rm(dataDir, { recursive: true, force: true }) : async () => {}
+  const cleanup = opts.dataDir === undefined ? () => removeDataDir(dataDir) : async () => {}
   return { ctx, dataDir, cleanup }
 }
 

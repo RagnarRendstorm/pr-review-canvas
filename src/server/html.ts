@@ -98,7 +98,7 @@ export function reviewPage(
     appearance,
     app: true,
     body: html`<a class="skip" href="#main">Skip to content</a>
-<pr-app class="page" data-pr="${key}"><div class="loading">Loading ${what}…</div></pr-app>`,
+<pr-app class="page" data-pr="${key}"><div class="loading" role="status" aria-live="polite"><span class="spin" aria-hidden="true"></span>Loading ${what}… <span class="muted" data-loading-elapsed></span></div></pr-app>`,
   })
 }
 
@@ -155,7 +155,7 @@ ${raw(headerBarHtml({ project: data.project, ...appearance }, `<a class="cmd" id
 ${data.canGenerate ? html`<button class="cmd" type="submit" name="generate" value="1" title="Open the ${noun} and generate its canvas with the chat agent">generate canvas</button>` : ''}
 </form></section>
 <section class="panel"><div class="panel-h"><h2>Canvases on open ${noun}s</h2></div>
-<div class="body" data-open-canvases><p class="muted">Checking open ${noun}s for a published canvas…</p></div></section>
+<div class="body" data-open-canvases><div class="progress" data-open-canvases-progress><div class="pline indeterminate" aria-hidden="true"><span></span></div><span class="ptext" role="status" aria-live="polite">Checking open ${noun}s for a published canvas…</span></div></div></section>
 <section class="panel"><div class="panel-h"><h2>Before the ${noun}</h2></div>
 <div class="body">${
       data.localReviews.length === 0

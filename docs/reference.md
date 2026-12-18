@@ -924,8 +924,11 @@ notification shows inside the dialog. Screen readers hear it as a polite status.
 
 The project's home page lists the published canvases of open pull requests under **Canvases on open
 pull requests**, the most recently updated pull request first. The scan reads the 50 most recently
-updated open pull requests, one request each, and a page holds its answer for a minute. A row opens
-that pull request's review, whose own discovery imports the canvas.
+updated open pull requests, one request each, eight at a time. The server keeps the answer for a
+minute and stores it for a day. A page paints the stored answer at once and shows how many pull
+requests the scan has read. A row opens that pull request's review, whose own discovery imports the
+canvas. After the list paints, the server reads the review of the first eight rows, so opening one
+of them is faster.
 
 Recent entries with no published canvas say **no canvas yet**.
 

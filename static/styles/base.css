@@ -241,6 +241,27 @@ strong {
   color: var(--fg-muted);
   text-align: center;
 }
+.spin {
+  display: inline-block;
+  width: 14px;
+  height: 14px;
+  margin-right: 8px;
+  vertical-align: -2px;
+  border: 2px solid var(--line);
+  border-top-color: var(--progress);
+  border-radius: 50%;
+  animation: spin 0.9s linear infinite;
+}
+@keyframes spin {
+  to {
+    transform: rotate(1turn);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .spin {
+    animation: none;
+  }
+}
 
 /* The hidden attribute takes priority over component layout styles. */
 [hidden]:not([hidden='until-found']) {

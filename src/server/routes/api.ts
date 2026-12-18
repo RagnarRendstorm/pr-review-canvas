@@ -128,14 +128,20 @@ export function apiRoutes(ctx: AppContext): Hono {
   api.route('/', selfReviewRoutes(ctx, loader))
 
   // The home page's scan of the open reviews for published canvases. Its answer stands for a
-  // minute, so the page does not cost one request per open review on every view.
-  const openCanvases = createOpenCanvasScanner(ctx)
+  // minute, so the page does not cost one request per open review on every view; past that it
+  // paints the stored answer and reads the host again behind it. After that answer, the first few
+  // rows have their review read behind them, so opening one is answered from work already done.
+  const openCanvases = createOpenCanvasScanner(ctx, async number => {
+    await resolveBundle(ctx, loader, number, { refresh: false, poll: true })
+  })
   api.get('/open-canvases', async c => {
     const body: OpenCanvasesResponse = await openCanvases.scan({
       refresh: c.req.query('refresh') === '1',
     })
     return c.json(body)
   })
+  // What the page polls while it waits for that answer: how many reviews the scan has read.
+  api.get('/open-canvases/progress', c => c.json(openCanvases.progress()))
 
   // How the page is painted. It lives in the same settings file the chat settings do, but on its
   // own route, because a repository with chat off still has a page to paint.
